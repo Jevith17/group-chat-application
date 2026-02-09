@@ -1,6 +1,7 @@
 #include <stdbool.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <stdint.h>
 #include "socketutil.h"
 
 struct AcceptedSocket
@@ -13,7 +14,7 @@ struct AcceptedSocket
 
 struct AcceptedSocket * acceptIncomingConnection(int serverSocketFD);
 void acceptNewConnectionAndReceiveAndPrintItsData(int serverSocketFD);
-void receiveAndPrintIncomingData(int socketFD);
+void* receiveAndPrintIncomingData(void *arg);
 
 void startAcceptingIncomingConnections(int serverSocketFD);
 
@@ -41,10 +42,11 @@ void startAcceptingIncomingConnections(int serverSocketFD) {
 void receiveAndPrintIncomingDataOnSeparateThread(struct AcceptedSocket *pSocket) {
 
     pthread_t id;
-    pthread_create(&id,NULL,receiveAndPrintIncomingData,pSocket->acceptedSocketFD);
+    pthread_create(&id,NULL,receiveAndPrintIncomingData,(void*)(intptr_t)pSocket->acceptedSocketFD);
 }
 
-void receiveAndPrintIncomingData(int socketFD) {
+void* receiveAndPrintIncomingData(void *arg) {
+    int socketFD = (int)(intptr_t)arg;
     char buffer[1024];
 
     while (true)
@@ -64,6 +66,7 @@ void receiveAndPrintIncomingData(int socketFD) {
     }
 
     close(socketFD);
+    return NULL;
 }
 
 void sendReceivedMessageToTheOtherClients(char *buffer,int socketFD) {
@@ -78,8 +81,8 @@ void sendReceivedMessageToTheOtherClients(char *buffer,int socketFD) {
 
 struct AcceptedSocket * acceptIncomingConnection(int serverSocketFD) {
     struct sockaddr_in  clientAddress ;
-    int clientAddressSize = sizeof (struct sockaddr_in);
-    int clientSocketFD = accept(serverSocketFD,&clientAddress,&clientAddressSize);
+    socklen_t clientAddressSize = sizeof (struct sockaddr_in);
+    int clientSocketFD = accept(serverSocketFD,(struct sockaddr *)&clientAddress,&clientAddressSize);
 
     struct AcceptedSocket* acceptedSocket = malloc(sizeof (struct AcceptedSocket));
     acceptedSocket->address = clientAddress;
@@ -100,11 +103,11 @@ int main() {
     int serverSocketFD = createTCPIpv4Socket();
     struct sockaddr_in *serverAddress = createIPv4Address("",2000);
 
-    int result = bind(serverSocketFD,serverAddress, sizeof(*serverAddress));
+    int result = bind(serverSocketFD,(const struct sockaddr *)serverAddress, sizeof(*serverAddress));
     if(result == 0)
         printf("socket was bound successfully\n");
 
-    int listenResult = listen(serverSocketFD,10);
+    listen(serverSocketFD,10);
 
     startAcceptingIncomingConnections(serverSocketFD);
 

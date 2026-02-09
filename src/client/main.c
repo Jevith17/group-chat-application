@@ -2,11 +2,12 @@
 #include <stdbool.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <stdint.h>
 #include "socketutil.h"
 
 void startListeningAndPrintMessagesOnNewThread(int fd);
 
-void listenAndPrint(int socketFD);
+void* listenAndPrint(void *arg);
 
 void readConsoleEntriesAndSendToServer(int socketFD);
 
@@ -16,7 +17,7 @@ int main() {
     struct sockaddr_in *address = createIPv4Address("127.0.0.1", 2000);
 
 
-    int result = connect(socketFD,address,sizeof (*address));
+    int result = connect(socketFD,(const struct sockaddr *)address,sizeof (*address));
 
     if(result == 0)
         printf("connection was successful\n");
@@ -60,9 +61,9 @@ void readConsoleEntriesAndSendToServer(int socketFD) {
             if(strcmp(line,"exit")==0)
                 break;
 
-            ssize_t amountWasSent =  send(socketFD,
-                                          buffer,
-                                          strlen(buffer), 0);
+            send(socketFD,
+                 buffer,
+                 strlen(buffer), 0);
         }
     }
 }
@@ -70,10 +71,11 @@ void readConsoleEntriesAndSendToServer(int socketFD) {
 void startListeningAndPrintMessagesOnNewThread(int socketFD) {
 
     pthread_t id ;
-    pthread_create(&id,NULL,listenAndPrint,socketFD);
+    pthread_create(&id,NULL,listenAndPrint,(void*)(intptr_t)socketFD);
 }
 
-void listenAndPrint(int socketFD) {
+void* listenAndPrint(void *arg) {
+    int socketFD = (int)(intptr_t)arg;
     char buffer[1024];
 
     while (true)
@@ -91,4 +93,5 @@ void listenAndPrint(int socketFD) {
     }
 
     close(socketFD);
+    return NULL;
 }
